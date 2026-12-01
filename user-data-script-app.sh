@@ -18,12 +18,20 @@ SIGNOZ_SERVER_IP=host.docker.internal
 
 AWS_REGION="us-east-1"
 POSTGRESDB_SECRETS_NAME="postgres/credentials"
+DOCKERHUB_SECRETS_NAME="docker/credentials"
 JWT_SECRET_KEY="jwt/secretkey"
+
+GIST_SECRET_NAME="github/gist/credentials"
+
+OTEL_FILE_DEST="/opt/otel"
+OTEL_EC2_SERVER_GIST_ID=21f1db344bc6f3cf42716a4d12e80327
 
 DB_PASS_FILE_ON_HOST="$HOME/secrets/postgres_password"
 DB_USER_FILE_ON_HOST="$HOME/secrets/postgres_user"
 DB_NAME_FILE_ON_HOST="$HOME/secrets/postgres_name"
 JWT_KEY_FILE_ON_HOST="$HOME/secrets/jwt_secret"
+
+##########################################################################################
 
 # Update and upgrade packages
 sudo apt-get update
@@ -34,22 +42,25 @@ sudo apt-get install jq -y          # required for aws secret manager
 ##########################################################################################
 
 if ! pg_isready --version &>/dev/null; then
-    sudo apt install -y postgresql-client
+  sudo apt install -y postgresql-client
 fi
 
 ##########################################################################################
 
 ### Install AWS CLI
-
 if ! aws --version &>/dev/null; then
+    echo "########## Installing AWS CLI ##########"
     curl -fsSL https://awscli.amazonaws.com/v2/install.sh | bash
+else
+    echo "AWS CLI already installed??"
 fi
 export PATH="/root/.local/bin:/root/.local/share/aws-cli/v2/current/bin:$PATH"
 
 ##########################################################################################
 
-
+### Install Docker
 if ! docker --version &>/dev/null; then
+    echo "########## Installing Docker ##########"
     # Add Docker's official GPG key:
     sudo apt update
     sudo apt install -y ca-certificates curl
@@ -73,62 +84,104 @@ EOF
     sudo groupadd -f docker
     sudo usermod -aG docker $USER
 
+else
+    echo "Docker already installed??"
 fi
 
-##########################################################################################
+### Authenticate Docker if using DHI
 
-if [ ! -d "multi-node-deployment" ]; then
-    git clone https://github.com/harshitrajsinha/multi-node-deployment.git
+# Retrieve credentials from AWS Secrets Manager
+if (docker --version &>/dev/null) && (aws --version &>/dev/null); then
+    echo "Retrieve credentials from AWS Secrets Manager..."
+
+    SECRET=$(aws secretsmanager get-secret-value \
+        --secret-id "$DOCKERHUB_SECRETS_NAME" \
+        --region "$AWS_REGION" \
+        --query SecretString \
+        --output text)
+    DOCKER_USERNAME=$(echo "$SECRET" | jq -er '.username')
+    DOCKER_PASSWORD=$(echo "$SECRET" | jq -er '.password')
+
+    # Authenticate with registry (NOT REQUIRED UNLESS DHI IMAGE IS USED)
+    echo "$DOCKER_PASSWORD" | docker login dhi.io \
+        --username "$DOCKER_USERNAME" \
+        --password-stdin
+    # Cleanup
+    unset SECRET DOCKER_USERNAME DOCKER_PASSWORD
+    echo "Successfully authenticated with dhi.io"
+
+    chmod 700 "$HOME/.docker"
+    chmod 600 "$HOME/.docker/config.json"
+else
+    echo "Could not retrieve credentials from AWS Secrets Manager"
 fi
 
 ##########################################################################################
 
 # Get Database Credentials
 
+mkdir -p "$HOME/secrets"
+chmod 700 "$HOME/secrets"
+umask 077
+
 # DB Password
-aws secretsmanager get-secret-value \
-  --secret-id "$POSTGRESDB_SECRETS_NAME"  \
-  --region "$AWS_REGION" \
-  --query SecretString \
-  --output text | jq -r '.POSTGRES_PASSWORD' \
-  > "$DB_PASS_FILE_ON_HOST"
+if aws --version &>/dev/null; then
+  aws secretsmanager get-secret-value \
+    --secret-id "$POSTGRESDB_SECRETS_NAME"  \
+    --region "$AWS_REGION" \
+    --query SecretString \
+    --output text | jq -r '.POSTGRES_PASSWORD' \
+    > "$DB_PASS_FILE_ON_HOST"
 
-# DB User
-aws secretsmanager get-secret-value \
-  --secret-id "$POSTGRESDB_SECRETS_NAME"  \
-  --region "$AWS_REGION" \
-  --query SecretString \
-  --output text | jq -r '.POSTGRES_PASSWORD' \
-  > "$DB_USER_FILE_ON_HOST"
+  # DB User
+  aws secretsmanager get-secret-value \
+    --secret-id "$POSTGRESDB_SECRETS_NAME"  \
+    --region "$AWS_REGION" \
+    --query SecretString \
+    --output text | jq -r '.POSTGRES_USER' \
+    > "$DB_USER_FILE_ON_HOST"
 
-# DB name
-aws secretsmanager get-secret-value \
-  --secret-id "$POSTGRESDB_SECRETS_NAME"  \
-  --region "$AWS_REGION" \
-  --query SecretString \
-  --output text | jq -r '.POSTGRES_PASSWORD' \
-  > "$DB_NAME_FILE_ON_HOST"
+  # DB name
+  aws secretsmanager get-secret-value \
+    --secret-id "$POSTGRESDB_SECRETS_NAME"  \
+    --region "$AWS_REGION" \
+    --query SecretString \
+    --output text | jq -r '.POSTGRES_DB' \
+    > "$DB_NAME_FILE_ON_HOST"
 
-# DB name
-aws secretsmanager get-secret-value \
-  --secret-id "$JWT_SECRET_KEY"  \
-  --region "$AWS_REGION" \
-  --query SecretString \
-  --output text | jq -r '.SECRET_KEY' \
-  > "$JWT_KEY_FILE_ON_HOST"
+  # JWT key
+  aws secretsmanager get-secret-value \
+    --secret-id "$JWT_SECRET_KEY"  \
+    --region "$AWS_REGION" \
+    --query SecretString \
+    --output text | jq -r '.JWT_AUTH_SECRET_KEY' \
+    > "$JWT_KEY_FILE_ON_HOST"
 
-# Read-only
-chmod 600 "$DB_PASS_FILE_ON_HOST"
-chmod 600 "$DB_USER_FILE_ON_HOST"
-chmod 600 "$DB_NAME_FILE_ON_HOST"
-chmod 600 "$JWT_KEY_FILE_ON_HOST"
+  # Read-only
+  chmod 600 "$DB_PASS_FILE_ON_HOST"
+  chmod 600 "$DB_USER_FILE_ON_HOST"
+  chmod 600 "$DB_NAME_FILE_ON_HOST"
+  chmod 600 "$JWT_KEY_FILE_ON_HOST"
+
+else
+  echo "Could not get credentials from AWS Secrets Manager."
+fi
 
 # Not deleting these file as it may be required during re-run.
 
-cd multi-node-deployment
+##########################################################################################
 
-# Create .env file
-cat <<EOF > .env
+if [ ! -d "multi-node-deployment" ]; then
+    cd $HOME
+    git clone https://github.com/harshitrajsinha/multi-node-deployment.git
+fi
+
+cd $HOME
+if [ -d "multi-node-deployment" ]; then
+    cd multi-node-deployment
+
+    # Create .env file
+    cat <<EOF > .env
 SECRET_KEY=$(cat "$JWT_KEY_FILE_ON_HOST")
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
@@ -140,10 +193,78 @@ APP_VERSION=1.0.0
 DB_NAME=$(cat "$DB_NAME_FILE_ON_HOST")
 DB_USER=$(cat "$DB_USER_FILE_ON_HOST")
 DB_PASSWORD=$(cat "$DB_PASS_FILE_ON_HOST")
-DB_HOST="$DB_HOST_IP"
+DB_HOST=$DB_HOST_IP
 DB_PORT=5432
+SIGNOZ_SERVER_IP=$SIGNOZ_SERVER_IP:4317
 EOF
 
-docker build -f docker/Dockerfile -t social-media-app .
-docker run --name social-media-app -p 8000:8000 --env-file .env -e OTEL_EXPORTER_OTLP_ENDPOINT=http://"$SIGNOZ_SERVER_IP":4317 social-media-app
 
+  docker compose -f docker/docker-compose.yaml up -d
+
+else
+    echo "'multi-node-deployment' directory not found."
+fi
+
+##########################################################################################
+
+### EC2 server Monitoring via Signoz
+
+# Download OTEL collector agent
+
+wget https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.165.0/otelcol-contrib_0.165.0_linux_amd64.deb
+sudo dpkg -i otelcol-contrib_0.165.0_linux_amd64.deb
+
+
+### Download Otel config file from Gist
+
+mkdir -p "$OTEL_FILE_DEST"
+
+# Retrieve PAT from AWS Secrets Manager
+if (aws --version &>/dev/null) && (git --version &>/dev/null); then
+    echo "Retrieve PAT from AWS Secrets Manager..."
+
+    GITHUB_TOKEN=$(aws secretsmanager get-secret-value \
+        --secret-id "$GIST_SECRET_NAME" \
+        --region "$AWS_REGION" \
+        --query SecretString \
+        --output text | jq -er '.token')
+
+    # Download OTEL collector config file
+    git clone "https://${GITHUB_TOKEN}@gist.github.com/${OTEL_EC2_SERVER_GIST_ID}.git" \
+        "$OTEL_FILE_DEST"
+
+    # Clean up token from shell variable
+    unset GITHUB_TOKEN
+else
+    echo "Could not retrieve PAT from AWS Secrets Manager"
+fi
+
+
+cd /etc/otelcol-contrib
+mv "$OTEL_FILE_DEST"/ec2-server-monitoring-signoz.yaml ./config.yaml
+
+
+# Change ENDPOINT value to Signoz server's private IP
+cat > /etc/otelcol-contrib/postgres.env <<EOF
+OTLP_DESTINATION_ENDPOINT="$SIGNOZ_SERVER_IP:4317"
+EOF
+
+chown root:root /etc/otelcol-contrib/postgres.env
+chmod 600 /etc/otelcol-contrib/postgres.env
+
+# Create systemd override directory
+mkdir -p /etc/systemd/system/otelcol-contrib.service.d
+# Configure systemd to load environment variables
+cat > /etc/systemd/system/otelcol-contrib.service.d/override.conf <<EOF
+[Service]
+EnvironmentFile=/etc/otelcol-contrib/postgres.env
+EOF
+# Reload systemd configuration
+systemctl daemon-reload
+
+systemctl start otelcol-contrib
+
+
+echo "server monitoring setup successfully"
+
+##########################################################################################

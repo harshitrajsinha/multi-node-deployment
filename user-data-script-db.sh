@@ -48,9 +48,11 @@ sudo apt-get install jq -y          # required for aws secret manager
 ##########################################################################################
 
 ### Install AWS CLI
-
 if ! aws --version &>/dev/null; then
+    echo "########## Installing AWS CLI ##########"
     curl -fsSL https://awscli.amazonaws.com/v2/install.sh | bash
+else
+    echo "AWS CLI already installed??"
 fi
 export PATH="/root/.local/bin:/root/.local/share/aws-cli/v2/current/bin:$PATH"
 
@@ -59,6 +61,7 @@ export PATH="/root/.local/bin:/root/.local/share/aws-cli/v2/current/bin:$PATH"
 
 ### Install Docker
 if ! docker --version &>/dev/null; then
+    echo "########## Installing Docker ##########"
     # Add Docker's official GPG key:
     sudo apt update
     sudo apt install -y ca-certificates curl
@@ -82,29 +85,37 @@ EOF
     sudo groupadd -f docker
     sudo usermod -aG docker $USER
 
+else
+    echo "Docker already installed??"
 fi
 
-### Authenticate Docker
+### Authenticate Docker if using DHI
 
 # Retrieve credentials from AWS Secrets Manager
-SECRET=$(aws secretsmanager get-secret-value \
-    --secret-id "$DOCKERHUB_SECRETS_NAME" \
-    --region "$AWS_REGION" \
-    --query SecretString \
-    --output text)
-DOCKER_USERNAME=$(echo "$SECRET" | jq -er '.username')
-DOCKER_PASSWORD=$(echo "$SECRET" | jq -er '.password')
+if (docker --version &>/dev/null) && (aws --version &>/dev/null); then
+    echo "Retrieve credentials from AWS Secrets Manager..."
 
-# Authenticate with registry (NOT REQUIRED UNLESS DHI IMAGE IS USED)
-echo "$DOCKER_PASSWORD" | docker login dhi.io \
-    --username "$DOCKER_USERNAME" \
-    --password-stdin
-# Cleanup
-unset SECRET DOCKER_USERNAME DOCKER_PASSWORD
-echo "Successfully authenticated with dhi.io"
+    SECRET=$(aws secretsmanager get-secret-value \
+        --secret-id "$DOCKERHUB_SECRETS_NAME" \
+        --region "$AWS_REGION" \
+        --query SecretString \
+        --output text)
+    DOCKER_USERNAME=$(echo "$SECRET" | jq -er '.username')
+    DOCKER_PASSWORD=$(echo "$SECRET" | jq -er '.password')
 
-chmod 700 "$HOME/.docker"
-chmod 600 "$HOME/.docker/config.json"
+    # Authenticate with registry (NOT REQUIRED UNLESS DHI IMAGE IS USED)
+    echo "$DOCKER_PASSWORD" | docker login dhi.io \
+        --username "$DOCKER_USERNAME" \
+        --password-stdin
+    # Cleanup
+    unset SECRET DOCKER_USERNAME DOCKER_PASSWORD
+    echo "Successfully authenticated with dhi.io"
+
+    chmod 700 "$HOME/.docker"
+    chmod 600 "$HOME/.docker/config.json"
+else
+    echo "Could not retrieve credentials from AWS Secrets Manager"
+fi
 
 ##########################################################################################
 
@@ -112,30 +123,36 @@ chmod 600 "$HOME/.docker/config.json"
 
 mkdir -p "$COMPOSE_FILE_DEST"
 mkdir -p "$INIT_FILE_DEST"
+mkdir -p "$OTEL_FILE_DEST"
 
 # Retrieve PAT from AWS Secrets Manager
-GITHUB_TOKEN=$(aws secretsmanager get-secret-value \
-    --secret-id "$GIST_SECRET_NAME" \
-    --region "$AWS_REGION" \
-    --query SecretString \
-    --output text | jq -er '.token')
+if (aws --version &>/dev/null) && (git --version &>/dev/null); then
+    echo "Retrieve PAT from AWS Secrets Manager..."
 
-# Download docker compose file
-git clone "https://${GITHUB_TOKEN}@gist.github.com/${COMPOSE_GIST_ID}.git" \
-    "$COMPOSE_FILE_DEST"
+    GITHUB_TOKEN=$(aws secretsmanager get-secret-value \
+        --secret-id "$GIST_SECRET_NAME" \
+        --region "$AWS_REGION" \
+        --query SecretString \
+        --output text | jq -er '.token')
 
-# Download db schema file
-git clone "https://${GITHUB_TOKEN}@gist.github.com/${INIT_DB_DATA_GIST_ID}.git" \
-    "$INIT_FILE_DEST"
+    # Download docker compose file
+    git clone "https://${GITHUB_TOKEN}@gist.github.com/${COMPOSE_GIST_ID}.git" \
+        "$COMPOSE_FILE_DEST"
 
-# Download OTEL collector config file
-git clone "https://${GITHUB_TOKEN}@gist.github.com/${OTEL_DATA_GIST_ID}.git" \
-    "$OTEL_FILE_DEST"
+    # Download db schema file
+    git clone "https://${GITHUB_TOKEN}@gist.github.com/${INIT_DB_DATA_GIST_ID}.git" \
+        "$INIT_FILE_DEST"
 
-# Clean up token from shell variable
-unset GITHUB_TOKEN
-echo "Private Gist downloaded successfully"
+    # Download OTEL collector config file
+    git clone "https://${GITHUB_TOKEN}@gist.github.com/${OTEL_DATA_GIST_ID}.git" \
+        "$OTEL_FILE_DEST"
 
+    # Clean up token from shell variable
+    unset GITHUB_TOKEN
+    echo "Private Gist downloaded successfully"
+else
+    echo "Could not retrieve PAT from AWS Secrets Manager"
+fi
 ##########################################################################################
 
 ### Get and set Postgres DB credentials
@@ -145,37 +162,41 @@ chmod 700 "$HOME/secrets"
 umask 077
 
 # DB Password
-aws secretsmanager get-secret-value \
-  --secret-id "$POSTGRESDB_SECRETS_NAME"  \
-  --region "$AWS_REGION" \
-  --query SecretString \
-  --output text | jq -r '.POSTGRES_PASSWORD' \
-  > "$DB_PASS_FILE_ON_HOST"
+if aws --version &>/dev/null; then
+    aws secretsmanager get-secret-value \
+    --secret-id "$POSTGRESDB_SECRETS_NAME"  \
+    --region "$AWS_REGION" \
+    --query SecretString \
+    --output text | jq -r '.POSTGRES_PASSWORD' \
+    > "$DB_PASS_FILE_ON_HOST"
 
-# DB User
-aws secretsmanager get-secret-value \
-  --secret-id "$POSTGRESDB_SECRETS_NAME"  \
-  --region "$AWS_REGION" \
-  --query SecretString \
-  --output text | jq -r '.POSTGRES_PASSWORD' \
-  > "$DB_USER_FILE_ON_HOST"
+    # DB User
+    aws secretsmanager get-secret-value \
+    --secret-id "$POSTGRESDB_SECRETS_NAME"  \
+    --region "$AWS_REGION" \
+    --query SecretString \
+    --output text | jq -r '.POSTGRES_USER' \
+    > "$DB_USER_FILE_ON_HOST"
 
-# DB name
-aws secretsmanager get-secret-value \
-  --secret-id "$POSTGRESDB_SECRETS_NAME"  \
-  --region "$AWS_REGION" \
-  --query SecretString \
-  --output text | jq -r '.POSTGRES_PASSWORD' \
-  > "$DB_NAME_FILE_ON_HOST"
+    # DB name
+    aws secretsmanager get-secret-value \
+    --secret-id "$POSTGRESDB_SECRETS_NAME"  \
+    --region "$AWS_REGION" \
+    --query SecretString \
+    --output text | jq -r '.POSTGRES_DB' \
+    > "$DB_NAME_FILE_ON_HOST"
 
-# Assign host owser and PostgreSQL group to files to secure it
-sudo chown "$(whoami)":"$POSTGRES_IMAGE_GID" "$DB_PASS_FILE_ON_HOST"
-sudo chown "$(whoami)":"$POSTGRES_IMAGE_GID" "$DB_USER_FILE_ON_HOST"
-sudo chown "$(whoami)":"$POSTGRES_IMAGE_GID" "$DB_NAME_FILE_ON_HOST"
-# Owner gets read/write; PostgreSQL group gets read-only
-chmod 640 "$DB_PASS_FILE_ON_HOST"
-chmod 640 "$DB_USER_FILE_ON_HOST"
-chmod 640 "$DB_NAME_FILE_ON_HOST"
+    # Assign host owser and PostgreSQL group to files to secure it
+    sudo chown "$(whoami)":"$POSTGRES_IMAGE_GID" "$DB_PASS_FILE_ON_HOST"
+    sudo chown "$(whoami)":"$POSTGRES_IMAGE_GID" "$DB_USER_FILE_ON_HOST"
+    sudo chown "$(whoami)":"$POSTGRES_IMAGE_GID" "$DB_NAME_FILE_ON_HOST"
+    # Owner gets read/write; PostgreSQL group gets read-only
+    chmod 640 "$DB_PASS_FILE_ON_HOST"
+    chmod 640 "$DB_USER_FILE_ON_HOST"
+    chmod 640 "$DB_NAME_FILE_ON_HOST"
+else
+  echo "Could not get credentials from AWS Secrets Manager."
+fi
 
 # Not deleting these file as it may be required during re-run.
 
@@ -184,11 +205,11 @@ chmod 640 "$DB_NAME_FILE_ON_HOST"
 ### Start docker container for postgres
 
 cd "$COMPOSE_FILE_DEST"
-docker compose up -d
+docker compose -f social-db-docker-compose.yaml up -d
 
 ##########################################################################################
 
-### DB server Monitoring via Signoz
+### Database and server Monitoring via Signoz
 
 # Download OTEL collector agent
 
@@ -197,7 +218,7 @@ sudo dpkg -i otelcol-contrib_0.165.0_linux_amd64.deb
 
 
 cd /etc/otelcol-contrib
-mv "$OTEL_FILE_DEST"/postgres-monitoring-signoz.yaml ./config.yaml
+mv "$OTEL_FILE_DEST"/postgres-ec2-server-monitoring-signoz.yaml ./config.yaml
 
 
 # Change ENDPOINT value to Signoz server's private IP

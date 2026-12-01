@@ -1,29 +1,29 @@
-FROM python:alpine3.24
+# Build stage with shell & package manager available
 
-RUN apk add --no-cache postgresql-client
-
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    OTEL_SERVICE_NAME=social-media-app \
-    OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 \
-    OTEL_EXPORTER_OTLP_PROTOCOL=grpc \
-    OTEL_TRACES_EXPORTER=otlp \
-    OTEL_EXPORTER_OTLP_INSECURE=true
+FROM python:alpine3.24 AS builder
 
 WORKDIR /app
 
-RUN addgroup -S app && adduser -S -G app app
+COPY ./app/requirements.txt .
 
-COPY requirements.txt .
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install -r requirements.txt
+    pip install --prefix=/install -r requirements.txt
 
-COPY --chown=app:app main.py auth.py database.py models.py ./
-# COPY --chown=app:app init_db.sh schema.sql seed.sql ./
-COPY --chown=app:app routers/ ./routers/
+# Final Hardened Runtime stage
+
+FROM dhi.io/python:3-alpine3.23
+
+WORKDIR /app
+
+COPY --from=builder /install /usr/local
+
+COPY ./app/main.py ./app/auth.py ./app/database.py ./app/models.py ./
+
+COPY ./app/routers/ ./routers/
 
 EXPOSE 8000
 
-USER app
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD wget --no-verbose --tries=1 --spider http://localhost:8000/health || exit 1
 
 CMD ["opentelemetry-instrument", "python3", "main.py"]
