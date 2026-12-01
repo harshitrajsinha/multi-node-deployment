@@ -7,6 +7,14 @@ exec &> >(tee -a /tmp/logfile.log)
 export DEBIAN_FRONTEND=noninteractive
 export HOME=/root
 
+####
+# MUST BE INITALIZED
+####
+
+SIGNOZ_SERVER_IP=host.docker.internal
+
+### Decalre and initalize variables
+
 AWS_REGION="us-east-1"
 POSTGRESDB_SECRETS_NAME="postgres/credentials"
 DOCKERHUB_SECRETS_NAME="docker/credentials"
@@ -180,7 +188,7 @@ docker compose up -d
 
 ##########################################################################################
 
-### DB Monitoring via Signoz
+### DB server Monitoring via Signoz
 
 # Download OTEL collector agent
 
@@ -196,7 +204,7 @@ mv "$OTEL_FILE_DEST"/postgres-monitoring-signoz.yaml ./config.yaml
 cat > /etc/otelcol-contrib/postgres.env <<EOF
 POSTGRESQL_USERNAME=$(cat "$DB_USER_FILE_ON_HOST")
 POSTGRESQL_PASSWORD=$(cat "$DB_PASS_FILE_ON_HOST")
-OTLP_DESTINATION_ENDPOINT="0.0.0.0:4317"
+OTLP_DESTINATION_ENDPOINT="$SIGNOZ_SERVER_IP:4317"
 EOF
 
 chown root:root /etc/otelcol-contrib/postgres.env
