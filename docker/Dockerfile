@@ -1,29 +1,33 @@
-# Build stage with shell & package manager available
+FROM dhi.io/python:3-alpine3.23-dev AS builder
 
-FROM python:alpine3.24 AS builder
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PATH="/app/venv/bin:$PATH"
 
 WORKDIR /app
 
+RUN python -m venv /app/venv
 COPY ./app/requirements.txt .
 
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --prefix=/install -r requirements.txt
+    pip install --no-cache-dir -r requirements.txt
 
 # Final Hardened Runtime stage
 
 FROM dhi.io/python:3-alpine3.23
 
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+ENV PATH="/app/venv/bin:$PATH"
+
 WORKDIR /app
 
-COPY --from=builder /install /usr/local
+COPY --from=builder /app/venv /app/venv
 
 COPY ./app/main.py ./app/auth.py ./app/database.py ./app/models.py ./
 
 COPY ./app/routers/ ./routers/
 
 EXPOSE 8000
-
-HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8000/health || exit 1
 
 CMD ["opentelemetry-instrument", "python3", "main.py"]

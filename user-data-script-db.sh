@@ -6,9 +6,10 @@ exec &> >(tee -a /tmp/logfile.log)
 
 export DEBIAN_FRONTEND=noninteractive
 export HOME=/root
+umask 077
 
 ####
-# MUST BE INITALIZED
+# MUST BE INITIALIZED BEFORE SERVER START
 ####
 
 SIGNOZ_SERVER_IP=host.docker.internal
@@ -111,6 +112,7 @@ if (docker --version &>/dev/null) && (aws --version &>/dev/null); then
     unset SECRET DOCKER_USERNAME DOCKER_PASSWORD
     echo "Successfully authenticated with dhi.io"
 
+    # The following two chmod will automatically have 700 on directory and 600 on file because of umask 077, keeping it for learning purpose
     chmod 700 "$HOME/.docker"
     chmod 600 "$HOME/.docker/config.json"
 else
@@ -158,8 +160,8 @@ fi
 ### Get and set Postgres DB credentials
 
 mkdir -p "$HOME/secrets"
+# The following chmod will automatically have 700 on directory because of umask 077, keeping it for learning purpose
 chmod 700 "$HOME/secrets"
-umask 077
 
 # DB Password
 if aws --version &>/dev/null; then
@@ -190,7 +192,8 @@ if aws --version &>/dev/null; then
     sudo chown "$(whoami)":"$POSTGRES_IMAGE_GID" "$DB_PASS_FILE_ON_HOST"
     sudo chown "$(whoami)":"$POSTGRES_IMAGE_GID" "$DB_USER_FILE_ON_HOST"
     sudo chown "$(whoami)":"$POSTGRES_IMAGE_GID" "$DB_NAME_FILE_ON_HOST"
-    # Owner gets read/write; PostgreSQL group gets read-only
+
+  # The following chmod will automatically have 600 on files because of umask 077, keeping it for learning purpose
     chmod 640 "$DB_PASS_FILE_ON_HOST"
     chmod 640 "$DB_USER_FILE_ON_HOST"
     chmod 640 "$DB_NAME_FILE_ON_HOST"
@@ -229,6 +232,7 @@ OTLP_DESTINATION_ENDPOINT="$SIGNOZ_SERVER_IP:4317"
 EOF
 
 chown root:root /etc/otelcol-contrib/postgres.env
+# The following chmod will automatically have 600 on file because of umask 077, keeping it for learning purpose
 chmod 600 /etc/otelcol-contrib/postgres.env
 
 # Create systemd override directory
