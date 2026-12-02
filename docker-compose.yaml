@@ -48,7 +48,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       DB_HOST: ${DB_HOST}
       DB_PORT: ${DB_PORT}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${SIGNOZ_SERVER_IP}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://${SIGNOZ_SERVER_IP}
       
     ports:
       - "8000:8000"
@@ -68,7 +68,7 @@ services:
           cpus: '1'      # Guaranteed minimum 50% of total CPU core
           memory: 2G      # Guaranteed minimum 50% of RAM
 
-
+# Need to add secrets as env vars are exposed in docker inspect
 
 
 
