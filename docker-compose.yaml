@@ -34,7 +34,8 @@ services:
 
   app:
     build:
-      context: .  # Run from root of the project and not from docker/ directory, otherwise conflict with Dockerfile
+      context: .
+      dockerfile: docker/Dockerfile
     container_name: social_app
     environment:
       SECRET_KEY: ${SECRET_KEY}
