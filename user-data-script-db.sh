@@ -6,6 +6,7 @@ exec &> >(tee -a /tmp/logfile.log)
 
 export DEBIAN_FRONTEND=noninteractive
 export HOME=/root
+umask 077
 
 ####
 # MUST BE INITIALIZED BEFORE SERVER START
@@ -123,6 +124,7 @@ fi
 
 mkdir -p "$COMPOSE_FILE_DEST"
 mkdir -p "$INIT_FILE_DEST"
+chmod 755 "$INIT_FILE_DEST"  # to allow postgres user inside docker container to open the directory
 mkdir -p "$OTEL_FILE_DEST"
 
 # Retrieve PAT from AWS Secrets Manager
@@ -142,10 +144,15 @@ if (aws --version &>/dev/null) && (git --version &>/dev/null); then
     # Download db schema file
     git clone "https://${GITHUB_TOKEN}@gist.github.com/${INIT_DB_DATA_GIST_ID}.git" \
         "$INIT_FILE_DEST"
+    chmod go+r "$INIT_FILE_DEST"/*  # to allow postgres user inside docker container to read the file
 
     # Download OTEL collector config file
     git clone "https://${GITHUB_TOKEN}@gist.github.com/${OTEL_DATA_GIST_ID}.git" \
         "$OTEL_FILE_DEST"
+    chmod go+r "$OTEL_FILE_DEST"/*
+    # to allow otelcol-contrib user to read the configuration file.
+    # NOTE that we have not given read and execute permissions for others on "OTEL_FILE_DEST" directory but only to the files (specifically config file) within this directory as 
+    # the linux root user moves the configuration file from this directory to /etc/otelcol-contrib. Hence, otelcol-contrib user does not need to open "this" directory.
 
     # Clean up token from shell variable
     unset GITHUB_TOKEN
@@ -215,34 +222,41 @@ docker compose -f social-db-docker-compose.yaml up -d
 wget https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.165.0/otelcol-contrib_0.165.0_linux_amd64.deb
 sudo dpkg -i otelcol-contrib_0.165.0_linux_amd64.deb
 
+rm otelcol-contrib_0.165.0_linux_amd64.deb
 
-cd /etc/otelcol-contrib
-mv "$OTEL_FILE_DEST"/postgres-ec2-server-monitoring-signoz.yaml ./config.yaml
+if otelcol-contrib --version &>/dev/null; then
+    cd /etc/otelcol-contrib
+    mv "$OTEL_FILE_DEST"/postgres-ec2-server-monitoring-signoz.yaml ./config.yaml
 
 
-# Change ENDPOINT value to Signoz server's private IP
-cat > /etc/otelcol-contrib/postgres.env <<EOF
+    # Change ENDPOINT value to Signoz server's private IP
+    cat > /etc/otelcol-contrib/postgres.env <<EOF
 POSTGRESQL_USERNAME=$(cat "$DB_USER_FILE_ON_HOST")
 POSTGRESQL_PASSWORD=$(cat "$DB_PASS_FILE_ON_HOST")
 OTLP_DESTINATION_ENDPOINT="$SIGNOZ_SERVER_IP:4317"
 EOF
 
-chown root:root /etc/otelcol-contrib/postgres.env
-chmod 600 /etc/otelcol-contrib/postgres.env
+    chown root:root /etc/otelcol-contrib/postgres.env
+    chmod 600 /etc/otelcol-contrib/postgres.env
 
-# Create systemd override directory
-mkdir -p /etc/systemd/system/otelcol-contrib.service.d
-# Configure systemd to load environment variables
-cat > /etc/systemd/system/otelcol-contrib.service.d/override.conf <<EOF
+    # Create systemd override directory
+    mkdir -p /etc/systemd/system/otelcol-contrib.service.d
+    # Configure systemd to load environment variables
+    cat > /etc/systemd/system/otelcol-contrib.service.d/override.conf <<EOF
 [Service]
 EnvironmentFile=/etc/otelcol-contrib/postgres.env
 EOF
-# Reload systemd configuration
-systemctl daemon-reload
+    # Reload systemd configuration
+    systemctl daemon-reload
 
-systemctl start otelcol-contrib
+    systemctl start otelcol-contrib
 
 
-echo "DB monitoring setup successfully"
+    echo "DB and Server monitoring setup successfully"
+
+else
+    echo "OTEL collector agent not downloaded?"
+fi
+
 
 ##########################################################################################

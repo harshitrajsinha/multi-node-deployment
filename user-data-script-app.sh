@@ -6,6 +6,7 @@ exec &> >(tee -a /tmp/logfile.log)
 
 export DEBIAN_FRONTEND=noninteractive
 export HOME=/root
+umask 077
 
 ####
 # MUST BE INITALIZED
@@ -213,6 +214,8 @@ fi
 wget https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v0.165.0/otelcol-contrib_0.165.0_linux_amd64.deb
 sudo dpkg -i otelcol-contrib_0.165.0_linux_amd64.deb
 
+rm otelcol-contrib_0.165.0_linux_amd64.deb
+
 
 ### Download Otel config file from Gist
 
@@ -231,6 +234,11 @@ if (aws --version &>/dev/null) && (git --version &>/dev/null); then
     # Download OTEL collector config file
     git clone "https://${GITHUB_TOKEN}@gist.github.com/${OTEL_EC2_SERVER_GIST_ID}.git" \
         "$OTEL_FILE_DEST"
+    chmod go+r "$OTEL_FILE_DEST"/*
+    # to allow otelcol-contrib user to read the configuration file.
+    # NOTE that we have not given read and execute permissions for others on "OTEL_FILE_DEST" directory but only to the files (specifically config file) within this directory as 
+    # the linux root user moves the configuration file from this directory to /etc/otelcol-contrib. Hence, otelcol-contrib user does not need to open "this" directory.
+
 
     # Clean up token from shell variable
     unset GITHUB_TOKEN
@@ -238,32 +246,37 @@ else
     echo "Could not retrieve PAT from AWS Secrets Manager"
 fi
 
+if otelcol-contrib --version &>/dev/null; then
+    cd /etc/otelcol-contrib
+    mv "$OTEL_FILE_DEST"/ec2-server-monitoring-signoz.yaml ./config.yaml
 
-cd /etc/otelcol-contrib
-mv "$OTEL_FILE_DEST"/ec2-server-monitoring-signoz.yaml ./config.yaml
 
-
-# Change ENDPOINT value to Signoz server's private IP
-cat > /etc/otelcol-contrib/postgres.env <<EOF
+    # Change ENDPOINT value to Signoz server's private IP
+    cat > /etc/otelcol-contrib/secrets.env <<EOF
 OTLP_DESTINATION_ENDPOINT="$SIGNOZ_SERVER_IP:4317"
 EOF
 
-chown root:root /etc/otelcol-contrib/postgres.env
-chmod 600 /etc/otelcol-contrib/postgres.env
+    chown root:root /etc/otelcol-contrib/secrets.env
+    chmod 600 /etc/otelcol-contrib/secrets.env
 
-# Create systemd override directory
-mkdir -p /etc/systemd/system/otelcol-contrib.service.d
-# Configure systemd to load environment variables
-cat > /etc/systemd/system/otelcol-contrib.service.d/override.conf <<EOF
+    # Create systemd override directory
+    mkdir -p /etc/systemd/system/otelcol-contrib.service.d
+    # Configure systemd to load environment variables
+    cat > /etc/systemd/system/otelcol-contrib.service.d/override.conf <<EOF
 [Service]
-EnvironmentFile=/etc/otelcol-contrib/postgres.env
+EnvironmentFile=/etc/otelcol-contrib/secrets.env
 EOF
-# Reload systemd configuration
-systemctl daemon-reload
 
-systemctl start otelcol-contrib
+    # Reload systemd configuration
+    systemctl daemon-reload
+
+    systemctl start otelcol-contrib
 
 
-echo "server monitoring setup successfully"
+    echo "Server monitoring setup successfully"
+
+else
+    echo "OTEL collector agent not downloaded?"
+fi
 
 ##########################################################################################
