@@ -55,10 +55,10 @@ casting.yaml.lock
 .devin/
 skills-lock.json
 
-terraform/
-
-user-data-scripts.sh
 
 db/postgres_password
 db/postgres_user
 db/postgres_name
+
+*.pem
+*.terraform
