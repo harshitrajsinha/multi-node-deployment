@@ -179,6 +179,7 @@ fi
 cd $HOME
 if [ -d "multi-node-deployment" ]; then
     cd multi-node-deployment
+    chmod -R 755 ./app/   # adding read and exeucte permission for "Others" to app/ as it will be copied inside docker container and handled by "postgres" user
 
     # Create .env file
     cat <<EOF > .env

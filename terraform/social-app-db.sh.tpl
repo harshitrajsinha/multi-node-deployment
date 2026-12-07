@@ -12,9 +12,9 @@ umask 077
 # MUST BE INITIALIZED BEFORE SERVER START
 ####
 
-SIGNOZ_SERVER_IP=$monitoring_server_ip
+SIGNOZ_SERVER_IP="${monitoring_server_ip}"
 
-### Decalre and initalize variables
+### Declare and initialize variables
 
 AWS_REGION="us-east-1"
 POSTGRESDB_SECRETS_NAME="postgres/credentials"
@@ -74,7 +74,7 @@ if ! docker --version &>/dev/null; then
     sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
 Types: deb
 URIs: https://download.docker.com/linux/ubuntu
-Suites: $(. /etc/os-release && echo "$${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Suites: $(. /etc/os-release && echo "$${UBUNTU_CODENAME:-$${VERSION_CODENAME:-}}")
 Components: stable
 Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/docker.asc
@@ -138,16 +138,16 @@ if (aws --version &>/dev/null) && (git --version &>/dev/null); then
         --output text | jq -er '.token')
 
     # Download docker compose file
-    git clone "https://$${{GITHUB_TOKEN}}@gist.github.com/$${{COMPOSE_GIST_ID}}.git" \
+    git clone "https://$${GITHUB_TOKEN}@gist.github.com/$${COMPOSE_GIST_ID}.git" \
         "$COMPOSE_FILE_DEST"
 
     # Download db schema file
-    git clone "https://$${{GITHUB_TOKEN}}@gist.github.com/$${{INIT_DB_DATA_GIST_ID}}.git" \
+    git clone "https://$${GITHUB_TOKEN}@gist.github.com/$${INIT_DB_DATA_GIST_ID}.git" \
         "$INIT_FILE_DEST"
     chmod go+r "$INIT_FILE_DEST"/*  # to allow postgres user inside docker container to read the file
 
     # Download OTEL collector config file
-    git clone "https://$${{GITHUB_TOKEN}}@gist.github.com/$${{OTEL_DATA_GIST_ID}}.git" \
+    git clone "https://$${GITHUB_TOKEN}@gist.github.com/$${OTEL_DATA_GIST_ID}.git" \
         "$OTEL_FILE_DEST"
     chmod go+r "$OTEL_FILE_DEST"/*
     # to allow otelcol-contrib user to read the configuration file.

@@ -58,6 +58,7 @@ fi
 
 mkdir -p "$FOUNDRY_FILE_DEST"
 cd "$FOUNDRY_FILE_DEST"
+chmod -R 755 "$FOUNDRY_FILE_DEST/" # required by docker clickhouse-server
 
 curl -fsSL https://signoz.io/foundry.sh | bash
 export PATH="/root/.local/bin:$PATH"

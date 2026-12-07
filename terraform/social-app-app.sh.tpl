@@ -12,8 +12,8 @@ umask 077
 # MUST BE INITALIZED
 ####
 
-DB_HOST_IP=$db_server_ip
-SIGNOZ_SERVER_IP=$monitoring_server_ip
+DB_HOST_IP="${db_server_ip}"
+SIGNOZ_SERVER_IP="${monitoring_server_ip}"
 
 ### Decalre and initalize variables
 
@@ -73,7 +73,7 @@ if ! docker --version &>/dev/null; then
     sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
 Types: deb
 URIs: https://download.docker.com/linux/ubuntu
-Suites: $(. /etc/os-release && echo "$${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Suites: $(. /etc/os-release && echo "$${UBUNTU_CODENAME:-$${VERSION_CODENAME:-}}")
 Components: stable
 Architectures: $(dpkg --print-architecture)
 Signed-By: /etc/apt/keyrings/docker.asc
@@ -179,10 +179,11 @@ fi
 cd $HOME
 if [ -d "multi-node-deployment" ]; then
     cd multi-node-deployment
+    chmod -R 755 ./app/   # adding read and exeucte permission for "Others" to app/ as it will be copied inside docker container and handled by "postgres" user
 
     # Create .env file
     cat <<EOF > .env
-SECRET_KEY=$(cat "$JWT_KEY_FILE_ON_HOST")
+SECRET_KEY=$$(cat "$JWT_KEY_FILE_ON_HOST")
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
 
@@ -190,8 +191,8 @@ ACCESS_TOKEN_EXPIRE_MINUTES=30
 APP_NAME=Social Media API
 APP_VERSION=1.0.0
 
-DB_NAME=$(cat "$DB_NAME_FILE_ON_HOST")
-DB_USER=$(cat "$DB_USER_FILE_ON_HOST")
+DB_NAME=$$(cat "$DB_NAME_FILE_ON_HOST")
+DB_USER=$$(cat "$DB_USER_FILE_ON_HOST")
 DB_PASSWORD=$(cat "$DB_PASS_FILE_ON_HOST")
 DB_HOST=$DB_HOST_IP
 DB_PORT=5432
@@ -232,7 +233,7 @@ if (aws --version &>/dev/null) && (git --version &>/dev/null); then
         --output text | jq -er '.token')
 
     # Download OTEL collector config file
-    git clone "https://$${{GITHUB_TOKEN}}@gist.github.com/$${{OTEL_EC2_SERVER_GIST_ID}}.git" \
+    git clone "https://$${GITHUB_TOKEN}@gist.github.com/$${OTEL_EC2_SERVER_GIST_ID}.git" \
         "$OTEL_FILE_DEST"
     chmod go+r "$OTEL_FILE_DEST"/*
     # to allow otelcol-contrib user to read the configuration file.

@@ -61,39 +61,36 @@ module "vpc" {
 # ------------------------------------------------------------------------------
 
 # Common Security Group: SSH and Internet
-module "sg_ssh_and_internet" {
-  source  = "terraform-aws-modules/security-group/aws"
-  version = "~> 6.0"
-
+resource "aws_security_group" "sg_ssh_and_internet" {
   name        = "ssh-and-internet"
   description = "Allows incoming traffic from 22 and outgoing traffic to 80, 443"
   vpc_id      = module.vpc.vpc_id
 
-  ingress_rules = {
-    ssh = {
-      from_port   = 22
-      to_port     = 22
-      ip_protocol = "tcp"
-      description = "SSH"
-      cidr_ipv4   = "0.0.0.0/0"
-    }
+  ingress {
+    description      = "SSH"
+    from_port        = 22
+    to_port          = 22
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
   }
 
-  egress_rules = {
-    http = {
-      from_port   = 80
-      to_port     = 80
-      ip_protocol = "tcp"
-      description = "HTTP"
-      cidr_ipv4   = "0.0.0.0/0"
-    }
-    https = {
-      from_port   = 443
-      to_port     = 443
-      ip_protocol = "tcp"
-      description = "HTTPS"
-      cidr_ipv4   = "0.0.0.0/0"
-    }
+  egress {
+    description      = "HTTP"
+    from_port        = 80
+    to_port          = 80
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
+  }
+
+  egress {
+    description      = "HTTPS"
+    from_port        = 443
+    to_port          = 443
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
   }
 
   tags = merge(
@@ -105,39 +102,37 @@ module "sg_ssh_and_internet" {
 }
 
 # Monitoring Security Group
-module "sg_monitoring" {
-  source  = "terraform-aws-modules/security-group/aws"
-  version = "~> 6.0"
-
+resource "aws_security_group" "sg_monitoring" {
   name        = "social-app-monitoring-sg"
   description = "Allows incoming traffic from 8080, 4317 and 4318 and no outgoing traffic"
   vpc_id      = module.vpc.vpc_id
 
-  ingress_rules = {
-    dashboard = {
-      from_port   = 8080
-      to_port     = 8080
-      ip_protocol = "tcp"
-      description = "App Monitoring"
-      cidr_ipv4   = "0.0.0.0/0"
-    }
-    oltp_grpc = {
-      from_port   = 4317
-      to_port     = 4317
-      ip_protocol = "tcp"
-      description = "OTLP gRPC"
-      cidr_ipv4   = "0.0.0.0/0"
-    }
-    oltp_http = {
-      from_port   = 4318
-      to_port     = 4318
-      ip_protocol = "tcp"
-      description = "OTLP HTTP"
-      cidr_ipv4   = "0.0.0.0/0"
-    }
+  ingress {
+    description      = "App Monitoring"
+    from_port        = 8080
+    to_port          = 8080
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
   }
 
-  # Explicitly no egress rules as required
+  ingress {
+    description      = "OTLP gRPC"
+    from_port        = 4317
+    to_port          = 4317
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
+  }
+
+  ingress {
+    description      = "OTLP HTTP"
+    from_port        = 4318
+    to_port          = 4318
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
+  }
 
   tags = merge(
     local.common_tags,
@@ -148,39 +143,34 @@ module "sg_monitoring" {
 }
 
 # Database Security Group
-module "sg_db" {
-  source  = "terraform-aws-modules/security-group/aws"
-  version = "~> 6.0"
-
+resource "aws_security_group" "sg_db" {
   name        = "social-app-db-sg"
   description = "Allows incoming traffic from 5432 and outgoing traffic to 4317, 4318"
   vpc_id      = module.vpc.vpc_id
 
-  ingress_rules = {
-    db = {
-      from_port   = 5432
-      to_port     = 5432
-      ip_protocol = "tcp"
-      description = "PostgreSQL"
-      cidr_ipv4   = "0.0.0.0/0"
-    }
+  ingress {
+    description      = "PostgreSQL"
+    from_port        = 5432
+    to_port          = 5432
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
   }
 
-  egress_rules = {
-    oltp_grpc = {
-      from_port                    = 4317
-      to_port                      = 4317
-      ip_protocol                  = "tcp"
-      description                  = "OTLP gRPC Outgoing"
-      referenced_security_group_id = module.sg_monitoring.id
-    },
-    oltp_http = {
-      from_port                    = 4318
-      to_port                      = 4318
-      ip_protocol                  = "tcp"
-      description                  = "OTLP HTTP Outgoing"
-      referenced_security_group_id = module.sg_monitoring.id
-    }
+  egress {
+    description     = "OTLP gRPC Outgoing"
+    from_port       = 4317
+    to_port         = 4317
+    protocol        = "tcp"
+    security_groups = [aws_security_group.sg_monitoring.id]
+  }
+
+  egress {
+    description     = "OTLP HTTP Outgoing"
+    from_port       = 4318
+    to_port         = 4318
+    protocol        = "tcp"
+    security_groups = [aws_security_group.sg_monitoring.id]
   }
 
   tags = merge(
@@ -192,46 +182,42 @@ module "sg_db" {
 }
 
 # App Security Group
-module "sg_app" {
-  source  = "terraform-aws-modules/security-group/aws"
-  version = "~> 6.0"
-
+resource "aws_security_group" "sg_app" {
   name        = "social-app-app-sg"
   description = "Allows incoming traffic from 8000 and outgoing traffic to 4317, 4318, 5432"
   vpc_id      = module.vpc.vpc_id
 
-  ingress_rules = {
-    endpoint = {
-      from_port   = 8000
-      to_port     = 8000
-      ip_protocol = "tcp"
-      description = "App Port"
-      cidr_ipv4   = "0.0.0.0/0"
-    }
+  ingress {
+    description      = "App Port"
+    from_port        = 8000
+    to_port          = 8000
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
   }
 
-  egress_rules = {
-    oltp_grpc = {
-      from_port                    = 4317
-      to_port                      = 4317
-      ip_protocol                  = "tcp"
-      description                  = "OTLP gRPC Outgoing"
-      referenced_security_group_id = module.sg_monitoring.id
-    }
-    oltp_http = {
-      from_port                    = 4318
-      to_port                      = 4318
-      ip_protocol                  = "tcp"
-      description                  = "OTLP HTTP Outgoing"
-      referenced_security_group_id = module.sg_monitoring.id
-    }
-    db = {
-      from_port                    = 5432
-      to_port                      = 5432
-      ip_protocol                  = "tcp"
-      description                  = "PostgreSQL Outgoing"
-      referenced_security_group_id = module.sg_db.id
-    }
+  egress {
+    description     = "OTLP gRPC Outgoing"
+    from_port       = 4317
+    to_port         = 4317
+    protocol        = "tcp"
+    security_groups = [aws_security_group.sg_monitoring.id]
+  }
+
+  egress {
+    description     = "OTLP HTTP Outgoing"
+    from_port       = 4318
+    to_port         = 4318
+    protocol        = "tcp"
+    security_groups = [aws_security_group.sg_monitoring.id]
+  }
+
+  egress {
+    description     = "PostgreSQL Outgoing"
+    from_port       = 5432
+    to_port         = 5432
+    protocol        = "tcp"
+    security_groups = [aws_security_group.sg_db.id]
   }
 
   tags = merge(
@@ -259,9 +245,11 @@ module "ec2_monitoring" {
 
   availability_zone = "us-east-1a"
   subnet_id         = module.vpc.public_subnets[0] # us-east-1a subnet (12.12.1.0/24)
+
+  create_security_group = false
   vpc_security_group_ids = [
-    module.sg_ssh_and_internet.id,
-    module.sg_monitoring.id
+    aws_security_group.sg_ssh_and_internet.id,
+    aws_security_group.sg_monitoring.id
   ]
   associate_public_ip_address = true
 
@@ -270,7 +258,6 @@ module "ec2_monitoring" {
     size                  = var.monitoring_server_storage
     delete_on_termination = true
   }
-
 
   user_data_base64 = base64encode(file("${path.module}/social-app-monitoring.sh"))
 
@@ -293,9 +280,11 @@ module "ec2_db" {
 
   availability_zone = "us-east-1b"
   subnet_id         = module.vpc.public_subnets[1] # us-east-1b subnet (12.12.2.0/24)
+
+  create_security_group = false
   vpc_security_group_ids = [
-    module.sg_ssh_and_internet.id,
-    module.sg_db.id
+    aws_security_group.sg_ssh_and_internet.id,
+    aws_security_group.sg_db.id
   ]
   associate_public_ip_address = true
 
@@ -304,7 +293,6 @@ module "ec2_db" {
     size                  = var.db_server_storage
     delete_on_termination = true
   }
-
 
   user_data_base64 = base64encode(templatefile("${path.module}/social-app-db.sh.tpl", {
     monitoring_server_ip = module.ec2_monitoring.private_ip
@@ -329,9 +317,11 @@ module "ec2_app" {
 
   availability_zone = "us-east-1c"
   subnet_id         = module.vpc.public_subnets[2] # us-east-1c subnet (12.12.3.0/24)
+
+  create_security_group = false
   vpc_security_group_ids = [
-    module.sg_ssh_and_internet.id,
-    module.sg_app.id
+    aws_security_group.sg_ssh_and_internet.id,
+    aws_security_group.sg_app.id
   ]
   associate_public_ip_address = true
 
@@ -340,7 +330,6 @@ module "ec2_app" {
     size                  = var.app_server_storage
     delete_on_termination = true
   }
-
 
   user_data_base64 = base64encode(templatefile("${path.module}/social-app-app.sh.tpl", {
     monitoring_server_ip = module.ec2_monitoring.private_ip
