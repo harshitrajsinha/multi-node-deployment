@@ -17,7 +17,7 @@ SIGNOZ_SERVER_IP="${monitoring_server_ip}"
 
 ### Decalre and initalize variables
 
-AWS_REGION="us-east-1"
+AWS_REGION="${aws_region}"
 POSTGRESDB_SECRETS_NAME="postgres/credentials"
 DOCKERHUB_SECRETS_NAME="docker/credentials"
 JWT_SECRET_KEY="jwt/secretkey"

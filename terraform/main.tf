@@ -116,24 +116,6 @@ resource "aws_security_group" "sg_monitoring" {
     ipv6_cidr_blocks = []
   }
 
-  ingress {
-    description      = "OTLP gRPC"
-    from_port        = 4317
-    to_port          = 4317
-    protocol         = "tcp"
-    cidr_blocks      = ["0.0.0.0/0"]
-    ipv6_cidr_blocks = []
-  }
-
-  ingress {
-    description      = "OTLP HTTP"
-    from_port        = 4318
-    to_port          = 4318
-    protocol         = "tcp"
-    cidr_blocks      = ["0.0.0.0/0"]
-    ipv6_cidr_blocks = []
-  }
-
   tags = merge(
     local.common_tags,
     {
@@ -229,6 +211,46 @@ resource "aws_security_group" "sg_app" {
 }
 
 # ------------------------------------------------------------------------------
+# Security Group Rules (Standalone to avoid cyclic dependencies)
+# ------------------------------------------------------------------------------
+
+resource "aws_vpc_security_group_ingress_rule" "monitoring_otlp_grpc_db" {
+  security_group_id            = aws_security_group.sg_monitoring.id
+  referenced_security_group_id = aws_security_group.sg_db.id
+  from_port                    = 4317
+  to_port                      = 4317
+  ip_protocol                  = "tcp"
+  description                  = "OTLP gRPC from DB Server"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "monitoring_otlp_http_db" {
+  security_group_id            = aws_security_group.sg_monitoring.id
+  referenced_security_group_id = aws_security_group.sg_db.id
+  from_port                    = 4318
+  to_port                      = 4318
+  ip_protocol                  = "tcp"
+  description                  = "OTLP HTTP from DB Server"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "monitoring_otlp_grpc_app" {
+  security_group_id            = aws_security_group.sg_monitoring.id
+  referenced_security_group_id = aws_security_group.sg_app.id
+  from_port                    = 4317
+  to_port                      = 4317
+  ip_protocol                  = "tcp"
+  description                  = "OTLP gRPC from App Server"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "monitoring_otlp_http_app" {
+  security_group_id            = aws_security_group.sg_monitoring.id
+  referenced_security_group_id = aws_security_group.sg_app.id
+  from_port                    = 4318
+  to_port                      = 4318
+  ip_protocol                  = "tcp"
+  description                  = "OTLP HTTP from App Server"
+}
+
+# ------------------------------------------------------------------------------
 # EC2 Instances
 # ------------------------------------------------------------------------------
 
@@ -296,6 +318,7 @@ module "ec2_db" {
 
   user_data_base64 = base64encode(templatefile("${path.module}/social-app-db.sh.tpl", {
     monitoring_server_ip = module.ec2_monitoring.private_ip
+    aws_region           = var.aws_region
   }))
 
   tags = merge(local.common_tags, {
@@ -334,6 +357,7 @@ module "ec2_app" {
   user_data_base64 = base64encode(templatefile("${path.module}/social-app-app.sh.tpl", {
     monitoring_server_ip = module.ec2_monitoring.private_ip
     db_server_ip         = module.ec2_db.private_ip
+    aws_region           = var.aws_region
   }))
 
   tags = merge(local.common_tags, {

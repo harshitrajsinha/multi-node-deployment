@@ -22,12 +22,12 @@ output "db_public_ip" {
 }
 
 # App Server Outputs
-# output "app_instance_id" {
-#   description = "The ID of the app instance"
-#   value       = module.ec2_app.id
-# }
+output "app_instance_id" {
+  description = "The ID of the app instance"
+  value       = module.ec2_app.id
+}
 
-# output "app_public_ip" {
-#   description = "The public IP address assigned to the app instance"
-#   value       = module.ec2_app.public_ip
-# }
+output "app_public_ip" {
+  description = "The public IP address assigned to the app instance"
+  value       = module.ec2_app.public_ip
+}

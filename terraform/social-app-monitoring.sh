@@ -6,11 +6,9 @@ exec &> >(tee -a /tmp/logfile.log)
 
 export DEBIAN_FRONTEND=noninteractive
 export HOME=/root
-umask 077
 
 ### Decalre and initalize variables
 
-AWS_REGION="us-east-1"
 FOUNDRY_FILE_DEST="/opt/compose"
 
 ##########################################################################################
@@ -58,7 +56,6 @@ fi
 
 mkdir -p "$FOUNDRY_FILE_DEST"
 cd "$FOUNDRY_FILE_DEST"
-chmod -R 755 "$FOUNDRY_FILE_DEST/" # required by docker clickhouse-server
 
 curl -fsSL https://signoz.io/foundry.sh | bash
 export PATH="/root/.local/bin:$PATH"

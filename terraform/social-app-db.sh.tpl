@@ -16,7 +16,7 @@ SIGNOZ_SERVER_IP="${monitoring_server_ip}"
 
 ### Declare and initialize variables
 
-AWS_REGION="us-east-1"
+AWS_REGION="${aws_region}"
 POSTGRESDB_SECRETS_NAME="postgres/credentials"
 DOCKERHUB_SECRETS_NAME="docker/credentials"
 GIST_SECRET_NAME="github/gist/credentials"
