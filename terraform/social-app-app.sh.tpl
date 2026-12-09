@@ -275,6 +275,9 @@ EOF
 
     systemctl start otelcol-contrib
 
+    sleep 60
+    sudo systemctl restart otelcol-contrib
+
 
     echo "Server monitoring setup successfully"
 

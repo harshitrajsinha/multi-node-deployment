@@ -1,7 +1,7 @@
 from typing import List, Optional
 from datetime import datetime
 from sqlmodel import SQLModel, Field, Column
-from sqlalchemy import ARRAY, Text
+from sqlalchemy import ARRAY, Text, DateTime
 
 
 # Database Models
@@ -25,18 +25,17 @@ class Post(SQLModel, table=True):
     __tablename__ = "posts"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: int = Field(foreign_key="user.id")
+    user_id: int = Field(foreign_key="users.id")
     content: str
     likes_count: int = Field(default=0)
     comments: List[str] = Field(default=[], sa_column=Column(ARRAY(Text)))
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=datetime.utcnow, sa_type=DateTime(timezone=False))
+    updated_at: datetime = Field(default_factory=datetime.utcnow, sa_type=DateTime(timezone=False))
 
 
 # Pydantic Schemas for Request/Response
 class PostCreate(SQLModel):
     """Schema for creating a post."""
-    user_id: int
     content: str = Field(max_length=280)
 
 

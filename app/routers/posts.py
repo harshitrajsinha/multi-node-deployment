@@ -1,7 +1,8 @@
 import logging
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
-from sqlmodel import Session, select
+from sqlmodel import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func, text
 from models import Post, User, PostCreate, PostUpdate, PostResponse, PostListResponse, CommentCreate
 from auth import get_current_user
@@ -16,7 +17,7 @@ async def get_posts(
     page: int = Query(1, ge=1, description="Page number"),
     limit: int = Query(10, ge=1, le=10, description="Items per page (max 10)"),
     user_id: Optional[int] = Query(None, description="Filter by user ID"),
-    session: Session = Depends(get_session)
+    session: AsyncSession = Depends(get_session)
 ):
     """
     Get paginated list of posts.
@@ -65,7 +66,7 @@ async def get_posts(
 @router.post("", response_model=PostResponse, status_code=status.HTTP_201_CREATED)
 async def create_post(
     post_data: PostCreate,
-    session: Session = Depends(get_session),
+    session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -73,19 +74,11 @@ async def create_post(
     
     Requires authentication via JWT token.
     """
-    logger.info("Creating post for user_id=%s", post_data.user_id)
-    # Verify user exists
-    user = await session.get(User, post_data.user_id)
-    if not user:
-        logger.warning("Post creation failed: user_id=%s was not found", post_data.user_id)
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User not found"
-        )
+    logger.info("Creating post for user_id=%s", current_user.id)
     
     # Create post
     post = Post(
-        user_id=post_data.user_id,
+        user_id=current_user.id,
         content=post_data.content,
         likes_count=0,
         comments=[]
@@ -103,7 +96,7 @@ async def create_post(
 async def update_post(
     post_id: int,
     post_data: PostUpdate,
-    session: Session = Depends(get_session),
+    session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -147,7 +140,7 @@ async def update_post(
 @router.delete("/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_post(
     post_id: int,
-    session: Session = Depends(get_session),
+    session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -189,7 +182,7 @@ async def delete_post(
 @router.post("/{post_id}/like", response_model=PostResponse)
 async def like_post(
     post_id: int,
-    session: Session = Depends(get_session),
+    session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -226,7 +219,7 @@ async def like_post(
 async def add_comment(
     post_id: int,
     comment_data: CommentCreate,
-    session: Session = Depends(get_session),
+    session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user)
 ):
     """

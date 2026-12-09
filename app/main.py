@@ -3,11 +3,13 @@ import logging
 # from opentelemetry import trace
 
 import time
-from fastapi import FastAPI, Request, HTTPException, status
+from fastapi import FastAPI, Request, HTTPException, status, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 from database import init_db
+from database import get_session
 from routers.posts import router as posts_router
 from auth import login
 from models import LoginRequest, Token
@@ -114,14 +116,17 @@ app.include_router(posts_router)
 
 # Authentication endpoint
 @app.post("/auth/login", response_model=Token)
-async def auth_login(login_data: LoginRequest):
+async def auth_login(
+    login_data: LoginRequest,
+    session: AsyncSession = Depends(get_session)
+):
     """
     Login endpoint to get JWT token.
     
     Use the returned token in the Authorization header as: Bearer <token>
     """
     logger.info("Login attempt received")
-    token = await login(login_data)
+    token = await login(login_data, session)
     logger.info("Login successful")
     return token
 
