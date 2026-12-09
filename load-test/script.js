@@ -1,5 +1,6 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
+import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.2/index.js';
 
 export const options = {
   vus: 20,
@@ -28,3 +29,19 @@ export default function () {
 
   sleep(1);
 }
+
+export function handleSummary(data) {
+  return {
+    stdout: textSummary(data, {
+      indent: ' ',
+      enableColors: true,
+    }),
+
+    // ensure the directory and file exists in same location where the script is running
+    'results/summary.json': JSON.stringify(data, null, 2),
+  };
+}
+
+
+// ensure the directory and file exists before running following command, in same location where the script is running
+// k6 run --out json=results/metrics.json script.js

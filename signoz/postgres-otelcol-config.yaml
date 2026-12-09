@@ -42,6 +42,10 @@ receivers:
       - /var/log/syslog
       - /var/log/auth.log
     start_at: end
+  
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    collection_interval: 60s
 
   hostmetrics:
     collection_interval: 60s
@@ -58,6 +62,7 @@ receivers:
         mute_process_name_error: true
         mute_process_exe_error: true
         mute_process_io_error: true
+        mute_process_user_error: true
       processes: {}
       system: {}
 
@@ -122,7 +127,7 @@ service:
       exporters: [debug]
 
     metrics:
-      receivers: [postgresql, hostmetrics]
+      receivers: [postgresql, hostmetrics, docker_stats]
       processors: [resourcedetection/system]
       exporters: [otlp/postgres]
 

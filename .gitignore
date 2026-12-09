@@ -63,3 +63,5 @@ db/postgres_name
 *.pem
 *.terraform
 *terraform.tfstate*
+
+results/

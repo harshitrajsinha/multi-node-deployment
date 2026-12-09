@@ -246,6 +246,9 @@ EOF
 [Service]
 EnvironmentFile=/etc/otelcol-contrib/postgres.env
 EOF
+    
+    sudo usermod -aG docker otelcol-contrib  # To allow otelcol-contrib user to collect metrics from docker container
+    
     # Reload systemd configuration
     systemctl daemon-reload
 
