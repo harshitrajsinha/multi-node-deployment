@@ -37,8 +37,16 @@ const postTemplates = [
 ];
 
 export const options = {
-  vus: 10,
-  duration: '1m',
+  vus: 30,
+  duration: '8m',
+
+  // scenarios: {
+  //   normal_load: {
+  //     executor: 'constant-vus',
+  //     vus: 5,
+  //     duration: '30m',
+  //   },
+  // },
 
   summaryTrendStats: [
     'avg',
@@ -166,7 +174,7 @@ function testPost () {
 /////////////////////////////////////////
 
 export default function () {
-  testPost()
+  testGet()
 }
 
 export function handleSummary(data) {
@@ -183,4 +191,4 @@ export function handleSummary(data) {
 
 
 // ensure the directory exists before running following command, in same location where the script is running
-// k6 run --out json=results/metrics.json script.js
+// k6 run --out json=results/metrics.json test.js

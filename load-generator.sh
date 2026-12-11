@@ -16,7 +16,8 @@ import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.2/index.js';
 
-const BASE_URL = 'http://localhost:8000';
+const BASE_URL = 'http://localhost:8080';
+//const BASE_URL = 'http://100.59.107.205:80';
 
 const usernames = [
   'alice_smith',
@@ -51,8 +52,9 @@ const postTemplates = [
 ];
 
 export const options = {
-  vus: 10,
-  duration: '1m',
+  
+  vus: 40,
+  duration: '8m',
 
   summaryTrendStats: [
     'avg',
@@ -180,7 +182,7 @@ function testPost () {
 /////////////////////////////////////////
 
 export default function () {
-  testPost()
+  testGet()
 }
 
 export function handleSummary(data) {
@@ -197,7 +199,7 @@ export function handleSummary(data) {
 
 
 // ensure the directory exists before running following command, in same location where the script is running
-// k6 run --out json=results/metrics.json script.js
+// k6 run --out json=results/metrics.json test.js
 EOF
 
 # Create results directory

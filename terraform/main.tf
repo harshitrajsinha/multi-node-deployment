@@ -166,16 +166,15 @@ resource "aws_security_group" "sg_db" {
 # App Security Group
 resource "aws_security_group" "sg_app" {
   name        = "social-app-app-sg"
-  description = "Allows incoming traffic from 8000 and outgoing traffic to 4317, 4318, 5432"
+  description = "Allows incoming traffic from 8000 from ALB and outgoing traffic to 4317, 4318, 5432"
   vpc_id      = module.vpc.vpc_id
 
   ingress {
-    description      = "App Port"
-    from_port        = 8000
-    to_port          = 8000
-    protocol         = "tcp"
-    cidr_blocks      = ["0.0.0.0/0"]
-    ipv6_cidr_blocks = []
+    description     = "App Port from ALB"
+    from_port       = 8000
+    to_port         = 8000
+    protocol        = "tcp"
+    security_groups = [aws_security_group.sg_alb.id]
   }
 
   egress {
@@ -206,6 +205,38 @@ resource "aws_security_group" "sg_app" {
     local.common_tags,
     {
       Name = "social-app-app-sg"
+    }
+  )
+}
+
+# ALB Security Group
+resource "aws_security_group" "sg_alb" {
+  name        = "social-app-alb-sg"
+  description = "Allows incoming traffic from 80 and 443 from internet and outgoing traffic to 8000"
+  vpc_id      = module.vpc.vpc_id
+
+  ingress {
+    description      = "HTTP"
+    from_port        = 80
+    to_port          = 80
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
+  }
+
+  ingress {
+    description      = "HTTPS"
+    from_port        = 443
+    to_port          = 443
+    protocol         = "tcp"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = []
+  }
+
+  tags = merge(
+    local.common_tags,
+    {
+      Name = "social-app-alb-sg"
     }
   )
 }
@@ -248,6 +279,15 @@ resource "aws_vpc_security_group_ingress_rule" "monitoring_otlp_http_app" {
   to_port                      = 4318
   ip_protocol                  = "tcp"
   description                  = "OTLP HTTP from App Server"
+}
+
+resource "aws_vpc_security_group_egress_rule" "alb_to_app" {
+  security_group_id            = aws_security_group.sg_alb.id
+  referenced_security_group_id = aws_security_group.sg_app.id
+  from_port                    = 8000
+  to_port                      = 8000
+  ip_protocol                  = "tcp"
+  description                  = "App Port to App SG"
 }
 
 # ------------------------------------------------------------------------------
@@ -326,6 +366,7 @@ module "ec2_db" {
   })
 }
 
+/*
 # App Server Instance
 module "ec2_app" {
   source  = "terraform-aws-modules/ec2-instance/aws"
@@ -364,3 +405,4 @@ module "ec2_app" {
     Name = "social-app-app"
   })
 }
+*/
